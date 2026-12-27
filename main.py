@@ -16,7 +16,12 @@ INPUT_DIR = "/input"
 OUTPUT_DIR = "/output"
 
 OPEN_TO_CLOSE = {40: 41, 91: 93, 123: 125}  # ( -> )   [ -> ]   { -> }
-CLOSERS = frozenset(OPEN_TO_CLOSE.values())
+
+# Every byte that is not one of the six brackets. Deleting these with
+# bytes.translate keeps the filtering in C, so junk-heavy lines (long
+# prose, BOM/NUL bytes, lookalike Unicode) cost almost nothing and the
+# Python-level stack scan only ever sees bracket bytes.
+NON_BRACKETS = bytes(b for b in range(256) if b not in b"()[]{}")
 
 
 def is_balanced(line: bytes) -> bool:
@@ -27,12 +32,14 @@ def is_balanced(line: bytes) -> bool:
     closer fails the line immediately.
     """
     stack = []
-    for byte in line:
-        if byte in OPEN_TO_CLOSE:
-            stack.append(OPEN_TO_CLOSE[byte])
-        elif byte in CLOSERS:
-            if not stack or stack.pop() != byte:
-                return False
+    append = stack.append
+    pop = stack.pop
+    for byte in line.translate(None, NON_BRACKETS):
+        closer = OPEN_TO_CLOSE.get(byte)
+        if closer is not None:
+            append(closer)
+        elif not stack or pop() != byte:
+            return False
     return not stack
 
 
