@@ -31,10 +31,21 @@ def is_balanced(line: bytes) -> bool:
     interpreter recursion limit) is fine. A mismatched or unmatched
     closer fails the line immediately.
     """
+    brackets = line.translate(None, NON_BRACKETS)
+    if len(brackets) % 2:
+        return False
+    if len(brackets) > 128 and (
+        brackets.count(40) != brackets.count(41)
+        or brackets.count(91) != brackets.count(93)
+        or brackets.count(123) != brackets.count(125)
+    ):
+        # Long line whose opener/closer counts already disagree can
+        # never balance; the C-level counts are cheaper than a scan.
+        return False
     stack = []
     append = stack.append
     pop = stack.pop
-    for byte in line.translate(None, NON_BRACKETS):
+    for byte in brackets:
         closer = OPEN_TO_CLOSE.get(byte)
         if closer is not None:
             append(closer)
@@ -60,9 +71,9 @@ def split_lines(data: bytes) -> list:
 
 def process(data: bytes) -> bytes:
     """Map raw input bytes to the exact output bytes."""
+    check = is_balanced
     verdicts = [
-        b"true\n" if is_balanced(line) else b"false\n"
-        for line in split_lines(data)
+        b"true\n" if check(line) else b"false\n" for line in split_lines(data)
     ]
     return b"".join(verdicts)
 
